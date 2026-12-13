@@ -4,6 +4,7 @@ import { bookingService } from '../services/bookingService';
 import { vehicleService } from '../services/vehicleService';
 import { customerService } from '../services/customerService';
 import { formatCurrency, formatDate } from '../lib/utils';
+import { generateOperationalAlerts } from '../lib/availability';
 
 interface NotificationContextType {
   notifications: AppNotification[];
@@ -48,24 +49,20 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       ]);
 
       const list: AppNotification[] = [];
-      const todayStr = new Date().toISOString().split('T')[0];
-      const threeDaysAhead = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
 
-      // 1. Return Due Alerts
-      bookings.forEach((b) => {
-        if ((b.status === 'active' || b.status === 'confirmed') && b.returnDate >= todayStr && b.returnDate <= threeDaysAhead) {
-          const isToday = b.returnDate === todayStr;
-          list.push({
-            id: `ret-${b.id}-${b.returnDate}`,
-            type: 'return_due',
-            title: isToday ? 'Vehicle Return Due Today' : 'Upcoming Vehicle Return',
-            message: `${b.customerName} (${b.vehicleName}) is scheduled for return on ${formatDate(b.returnDate)} at ${b.returnTime}.`,
-            timestamp: b.updatedAt || b.createdAt,
-            isRead: readIds.has(`ret-${b.id}-${b.returnDate}`),
-            link: `/bookings?view=${b.id}`,
-            severity: isToday ? 'alert' : 'warning',
-          });
-        }
+      // 1. Operational Reservation Alerts (upcoming pickups, returns, expiring holds, prep, conflicts)
+      const opAlerts = generateOperationalAlerts(bookings, vehicles);
+      opAlerts.forEach((a) => {
+        list.push({
+          id: a.id,
+          type: a.type,
+          title: a.title,
+          message: a.message,
+          timestamp: a.timestamp,
+          isRead: readIds.has(a.id),
+          link: a.bookingId ? `/bookings?view=${a.bookingId}` : '/calendar',
+          severity: a.severity,
+        });
       });
 
       // 2. Pending Payments Alerts

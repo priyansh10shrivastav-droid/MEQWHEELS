@@ -16,7 +16,9 @@ function mapFromDb(v: any): Vehicle {
     rentalPrice: Number(v.rental_price),
     securityDeposit: Number(v.security_deposit),
     status: v.status,
-    notes: v.notes || undefined,
+    branchId: v.branch_id || undefined,
+    branchName: v.branches?.name || undefined,
+    notes: v.notes || '',
     createdAt: v.created_at,
     updatedAt: v.updated_at,
   };
@@ -28,7 +30,7 @@ export const vehicleService = {
       try {
         const { data, error } = await supabase
           .from('vehicles')
-          .select('*')
+          .select('*, branches(name)')
           .order('created_at', { ascending: false });
 
         if (!error && data && data.length > 0) {
@@ -53,7 +55,7 @@ export const vehicleService = {
       try {
         const { data, error } = await supabase
           .from('vehicles')
-          .select('*')
+          .select('*, branches(name)')
           .eq('custom_id', id)
           .single();
 
@@ -90,6 +92,7 @@ export const vehicleService = {
           rental_price: vehicle.rentalPrice,
           security_deposit: vehicle.securityDeposit,
           status: vehicle.status,
+          branch_id: vehicle.branchId || null,
           notes: vehicle.notes || null,
           created_at: vehicle.createdAt,
           updated_at: vehicle.updatedAt,
@@ -116,6 +119,7 @@ export const vehicleService = {
         if (data.rentalPrice !== undefined) payload.rental_price = data.rentalPrice;
         if (data.securityDeposit !== undefined) payload.security_deposit = data.securityDeposit;
         if (data.status !== undefined) payload.status = data.status;
+        if (data.branchId !== undefined) payload.branch_id = data.branchId || null;
         if (data.notes !== undefined) payload.notes = data.notes;
 
         await supabase.from('vehicles').update(payload).eq('custom_id', id);

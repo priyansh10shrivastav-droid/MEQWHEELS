@@ -24,14 +24,83 @@ export function formatDate(dateString: string): string {
   }
 }
 
+export function formatTime12h(timeString?: string): string {
+  if (!timeString) return '10:00 AM';
+  const [hRaw, mRaw] = timeString.split(':');
+  const h = parseInt(hRaw || '10', 10);
+  const m = (mRaw || '00').substring(0, 2);
+  if (Number.isNaN(h)) return timeString;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${m} ${suffix}`;
+}
+
 export function formatDateTime(dateString: string, timeString?: string): string {
   if (!dateString) return '';
   try {
     const formatted = format(parseISO(dateString), 'dd MMM yyyy');
-    return timeString ? `${formatted}, ${timeString}` : formatted;
+    return timeString ? `${formatted}, ${formatTime12h(timeString)}` : formatted;
   } catch {
     return dateString;
   }
+}
+
+export function formatFullDateTime(dateString: string, timeString?: string): string {
+  if (!dateString) return '';
+  try {
+    const formatted = format(parseISO(dateString), 'dd MMMM yyyy');
+    return timeString ? `${formatted}, ${formatTime12h(timeString)}` : formatted;
+  } catch {
+    return dateString;
+  }
+}
+
+export function normalizeTimeString(timeString?: string): string {
+  if (!timeString) return '10:00:00';
+  const parts = timeString.trim().split(':');
+  const hh = (parts[0] || '10').padStart(2, '0');
+  const mm = (parts[1] || '00').padStart(2, '0');
+  const ss = (parts[2] || '00').substring(0, 2).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+/**
+ * Combines a YYYY-MM-DD date and HH:mm(:ss) time in local timezone consistently
+ * so timestamps never shift across midnight due to UTC parsing quirks.
+ */
+export function combineDateAndTime(dateStr: string, timeStr?: string): Date {
+  const safeDate = (dateStr || '').trim().substring(0, 10);
+  const safeTime = normalizeTimeString(timeStr);
+  const [y, m, d] = safeDate.split('-').map((n) => parseInt(n, 10));
+  const [hh, mm, ss] = safeTime.split(':').map((n) => parseInt(n, 10));
+  if (!y || !m || !d) {
+    return new Date(NaN);
+  }
+  return new Date(y, m - 1, d, hh || 0, mm || 0, ss || 0, 0);
+}
+
+export function toLocalIsoWithOffset(dateStr: string, timeStr?: string): string {
+  const d = combineDateAndTime(dateStr, timeStr);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString();
+}
+
+export function getTodayLocalDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function addDaysLocalDate(baseDate: string, days: number): string {
+  const d = combineDateAndTime(baseDate, '12:00:00');
+  if (Number.isNaN(d.getTime())) return baseDate;
+  d.setDate(d.getDate() + days);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 export function calculateDuration(pickupDate: string, returnDate: string): number {
@@ -42,6 +111,27 @@ export function calculateDuration(pickupDate: string, returnDate: string): numbe
   } catch {
     return 0;
   }
+}
+
+/**
+ * Exact timestamp overlap check:
+ * existing.pickup_at < new.return_at AND existing.return_at > new.pickup_at
+ */
+export function isTimestampOverlap(
+  existingPickupMs: number,
+  existingReturnMs: number,
+  newPickupMs: number,
+  newReturnMs: number,
+): boolean {
+  if (
+    Number.isNaN(existingPickupMs) ||
+    Number.isNaN(existingReturnMs) ||
+    Number.isNaN(newPickupMs) ||
+    Number.isNaN(newReturnMs)
+  ) {
+    return false;
+  }
+  return existingPickupMs < newReturnMs && existingReturnMs > newPickupMs;
 }
 
 export function isDateOverlap(

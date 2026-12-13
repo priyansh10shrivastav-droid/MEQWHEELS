@@ -1,6 +1,6 @@
 export type VehicleStatus = 'available' | 'reserved' | 'rented' | 'maintenance' | 'inactive';
 
-export type VehicleCategory = 'Scooter' | 'Motorcycle' | 'Sport' | 'Cruiser' | 'Electric';
+export type VehicleCategory = 'Scooter' | 'Motorcycle' | 'Sport' | 'Cruiser' | 'Electric' | 'Car';
 
 export interface Vehicle {
   id: string;
@@ -11,6 +11,8 @@ export interface Vehicle {
   rentalPrice: number;
   securityDeposit: number;
   status: VehicleStatus;
+  branchId?: string;
+  branchName?: string;
   notes: string;
   weeklyPrice?: number;
   monthlyPrice?: number;
@@ -27,6 +29,8 @@ export interface VehicleFormData {
   rentalPrice: number;
   securityDeposit: number;
   status: VehicleStatus;
+  branchId?: string;
+  branchName?: string;
   notes: string;
   weeklyPrice?: number;
   monthlyPrice?: number;

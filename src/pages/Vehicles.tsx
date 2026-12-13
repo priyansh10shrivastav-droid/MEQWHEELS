@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useVehicles } from '../hooks/useVehicles';
-import { Vehicle, VehicleFormData, VehicleCategory, VehicleStatus } from '../types';
+import { useBookings } from '../hooks/useBookings';
+import { Vehicle, VehicleFormData } from '../types';
 import { VEHICLE_CATEGORIES } from '../lib/constants';
+import { getVehicleAvailabilityForPeriod, getVehicleLiveSummary } from '../lib/availability';
 import { VehicleModal } from '../components/vehicles/VehicleModal';
 import { VehicleDetailsModal } from '../components/vehicles/VehicleDetailsModal';
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
@@ -10,19 +12,19 @@ import { StatusBadge } from '../components/shared/StatusBadge';
 import { SearchBar } from '../components/shared/SearchBar';
 import { EmptyState } from '../components/shared/EmptyState';
 import { Button } from '../components/ui/Button';
-import { formatCurrency } from '../lib/utils';
+import { formatCurrency, formatDate } from '../lib/utils';
 import {
   Bike,
   Plus,
   CheckCircle2,
   Clock,
   Wrench,
-  AlertTriangle,
   Eye,
   Edit2,
   Trash2,
   Tag,
-  ShieldAlert,
+  Calendar,
+  CalendarClock,
 } from 'lucide-react';
 
 export const Vehicles: React.FC = () => {
@@ -37,11 +39,14 @@ export const Vehicles: React.FC = () => {
     updateStatus,
     deleteVehicle,
   } = useVehicles();
+  const { bookings } = useBookings();
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [checkStartDate, setCheckStartDate] = useState('');
+  const [checkEndDate, setCheckEndDate] = useState('');
 
   // Modal states
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -85,23 +90,52 @@ export const Vehicles: React.FC = () => {
     }
   }, [vehicles, detailsVehicle]);
 
+  // Live summaries per vehicle (future bookings do NOT mark vehicles globally unavailable today)
+  const vehicleSummaries = useMemo(() => {
+    const nowMs = Date.now();
+    const map = new Map<string, ReturnType<typeof getVehicleLiveSummary>>();
+    for (const v of vehicles) {
+      map.set(v.id, getVehicleLiveSummary(v, bookings, nowMs));
+    }
+    return map;
+  }, [vehicles, bookings]);
+
   // Computed metrics
   const totalFleet = vehicles.length;
-  const availableCount = vehicles.filter((v) => v.status === 'available').length;
-  const rentedCount = vehicles.filter((v) => v.status === 'rented').length;
+  const availableCount = vehicles.filter((v) => vehicleSummaries.get(v.id)?.effectiveStatus === 'available').length;
+  const rentedCount = vehicles.filter((v) => vehicleSummaries.get(v.id)?.effectiveStatus === 'rented').length;
   const maintenanceCount = vehicles.filter((v) => v.status === 'maintenance').length;
 
   // Filtered list
   const filteredVehicles = useMemo(() => {
+    const hasDateWindow = Boolean(checkStartDate && checkEndDate);
     return vehicles.filter((v) => {
+      const summary = vehicleSummaries.get(v.id);
+      const effectiveStatus = summary?.effectiveStatus || v.status;
+
       // Category filter
       if (categoryFilter !== 'all' && v.category !== categoryFilter) {
         return false;
       }
 
-      // Status filter
-      if (statusFilter !== 'all' && v.status !== statusFilter) {
-        return false;
+      // Date-window availability filter (if dates entered)
+      if (hasDateWindow) {
+        const periodAvail = getVehicleAvailabilityForPeriod(
+          v,
+          checkStartDate,
+          '10:00',
+          checkEndDate,
+          '10:00',
+          bookings,
+        );
+        if (statusFilter === 'available' && !periodAvail.available) return false;
+        if (statusFilter === 'reserved' && periodAvail.reason !== 'conflict') return false;
+      } else if (statusFilter !== 'all') {
+        if (statusFilter === 'reserved') {
+          if (!summary?.nextReservation && effectiveStatus !== 'reserved') return false;
+        } else if (effectiveStatus !== statusFilter) {
+          return false;
+        }
       }
 
       // Search query
@@ -118,7 +152,7 @@ export const Vehicles: React.FC = () => {
 
       return true;
     });
-  }, [vehicles, categoryFilter, statusFilter, searchQuery]);
+  }, [vehicles, vehicleSummaries, bookings, categoryFilter, statusFilter, searchQuery, checkStartDate, checkEndDate]);
 
   const handleFormSubmit = async (data: VehicleFormData) => {
     if (editingVehicle) {
@@ -260,34 +294,71 @@ export const Vehicles: React.FC = () => {
           </div>
         </div>
 
-        {/* Category filter pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <span className="text-xs text-neutral-500 font-medium shrink-0 flex items-center gap-1">
-            <Tag size={13} /> Category:
-          </span>
-          <button
-            onClick={() => setCategoryFilter('all')}
-            className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors shrink-0 ${
-              categoryFilter === 'all'
-                ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/30'
-                : 'text-neutral-400 hover:text-white'
-            }`}
-          >
-            All
-          </button>
-          {VEHICLE_CATEGORIES.map((cat) => (
+        {/* Category filter pills + Date Availability Checker */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <span className="text-xs text-neutral-500 font-medium shrink-0 flex items-center gap-1">
+              <Tag size={13} /> Category:
+            </span>
             <button
-              key={cat}
-              onClick={() => setCategoryFilter(cat)}
+              onClick={() => setCategoryFilter('all')}
               className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors shrink-0 ${
-                categoryFilter === cat
+                categoryFilter === 'all'
                   ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/30'
                   : 'text-neutral-400 hover:text-white'
               }`}
             >
-              {cat}
+              All
             </button>
-          ))}
+            {VEHICLE_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                onClick={() => setCategoryFilter(cat)}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors shrink-0 ${
+                  categoryFilter === cat
+                    ? 'bg-emerald-600/20 text-emerald-400 border border-emerald-500/30'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          {/* Date-range availability checker */}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-900/70 px-3 py-2 text-xs">
+            <span className="flex items-center gap-1.5 text-neutral-400 font-medium shrink-0">
+              <Calendar size={13} className="text-emerald-400" />
+              Check dates:
+            </span>
+            <input
+              type="date"
+              value={checkStartDate}
+              onChange={(e) => setCheckStartDate(e.target.value)}
+              className="rounded-md border border-neutral-700 bg-neutral-950 px-2 py-1 text-xs text-white focus:border-emerald-500 focus:outline-none"
+              aria-label="Check pickup date"
+            />
+            <span className="text-neutral-500">→</span>
+            <input
+              type="date"
+              value={checkEndDate}
+              onChange={(e) => setCheckEndDate(e.target.value)}
+              className="rounded-md border border-neutral-700 bg-neutral-950 px-2 py-1 text-xs text-white focus:border-emerald-500 focus:outline-none"
+              aria-label="Check return date"
+            />
+            {(checkStartDate || checkEndDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCheckStartDate('');
+                  setCheckEndDate('');
+                }}
+                className="text-neutral-400 hover:text-white underline ml-1"
+              >
+                Clear
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -383,9 +454,47 @@ export const Vehicles: React.FC = () => {
                       {formatCurrency(vehicle.securityDeposit)}
                     </td>
 
-                    {/* Status */}
+                    {/* Status (Date-aware or Live Today) */}
                     <td className="px-4 py-4">
-                      <StatusBadge status={vehicle.status} type="vehicle" />
+                      {(() => {
+                        const summary = vehicleSummaries.get(vehicle.id);
+                        const hasWindow = Boolean(checkStartDate && checkEndDate);
+                        if (hasWindow) {
+                          const avail = getVehicleAvailabilityForPeriod(
+                            vehicle,
+                            checkStartDate,
+                            '10:00',
+                            checkEndDate,
+                            '10:00',
+                            bookings,
+                          );
+                          return (
+                            <div className="flex flex-col items-start gap-1">
+                              <StatusBadge
+                                status={avail.available ? 'available' : avail.reason === 'conflict' ? 'reserved' : avail.reason || vehicle.status}
+                                type="vehicle"
+                              />
+                              {avail.conflict && (
+                                <span className="text-[10px] text-amber-300">
+                                  {avail.conflict.customerName} ({formatDate(avail.conflict.pickupDate)}–{formatDate(avail.conflict.returnDate)})
+                                </span>
+                              )}
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="flex flex-col items-start gap-1">
+                            <StatusBadge status={summary?.effectiveStatus || vehicle.status} type="vehicle" />
+                            {summary?.nextReservation && (
+                              <span className="inline-flex items-center gap-1 text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.5 rounded">
+                                <CalendarClock size={10} />
+                                Next: {formatDate(summary.nextReservation.pickupDate)}
+                                {summary.upcomingReservationsCount > 1 ? ` (+${summary.upcomingReservationsCount - 1})` : ''}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
 
                     {/* Notes / Condition */}

@@ -67,6 +67,14 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ isOp
     switch (type) {
       case 'return_due':
         return <Clock size={16} className="text-red-400" />;
+      case 'pickup_due':
+        return <Clock size={16} className="text-emerald-400" />;
+      case 'hold_expiring':
+        return <Clock size={16} className="text-amber-400" />;
+      case 'booking_conflict':
+        return <AlertCircle size={16} className="text-red-400" />;
+      case 'vehicle_prep':
+        return <Wrench size={16} className="text-amber-400" />;
       case 'payment_pending':
         return <CreditCard size={16} className="text-amber-400" />;
       case 'maintenance':

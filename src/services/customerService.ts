@@ -42,7 +42,19 @@ export const customerService = {
         console.warn('Supabase customers fetch notice:', err);
       }
     }
-    return storage.getAll();
+    const localCustomers = await storage.getAll();
+    let repaired = false;
+    const sanitized = localCustomers.map((c) => {
+      if (!c.id) {
+        repaired = true;
+        return { ...c, id: generateId('CU') };
+      }
+      return c;
+    });
+    if (repaired) {
+      storage.save(sanitized);
+    }
+    return sanitized;
   },
 
   async getActive(): Promise<Customer[]> {
@@ -51,6 +63,7 @@ export const customerService = {
   },
 
   async getById(id: string): Promise<Customer | undefined> {
+    if (!id) return undefined;
     if (isSupabaseConfigured) {
       try {
         const { data, error } = await supabase
@@ -70,7 +83,8 @@ export const customerService = {
   },
 
   async create(data: CustomerFormData): Promise<Customer> {
-    const customId = data.id?.trim();
+    const { id: rawId, ...customerFields } = data;
+    const customId = rawId?.trim();
     if (customId) {
       const existing = await this.getById(customId);
       if (existing) {
@@ -78,8 +92,8 @@ export const customerService = {
       }
     }
     const customer: Customer = {
+      ...customerFields,
       id: customId || generateId('CU'),
-      ...data,
       isArchived: false,
       registrationDate: new Date().toISOString(),
       createdAt: new Date().toISOString(),

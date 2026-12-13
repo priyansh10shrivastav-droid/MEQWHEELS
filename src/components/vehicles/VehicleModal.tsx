@@ -15,7 +15,7 @@ const vehicleSchema = z.object({
     .transform((val) => val.trim().toUpperCase()),
   brand: z.string().min(2, 'Brand must be at least 2 characters'),
   model: z.string().min(2, 'Model must be at least 2 characters'),
-  category: z.enum(['Scooter', 'Motorcycle', 'Sport', 'Cruiser', 'Electric']),
+  category: z.enum(['Scooter', 'Motorcycle', 'Sport', 'Cruiser', 'Electric', 'Car']),
   rentalPrice: z.number().min(100, 'Daily rental price must be at least ₹100'),
   securityDeposit: z.number().min(0, 'Security deposit must be non-negative'),
   status: z.enum(['available', 'reserved', 'rented', 'maintenance', 'inactive']),

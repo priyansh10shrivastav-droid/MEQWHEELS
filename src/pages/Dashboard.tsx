@@ -12,7 +12,11 @@ import {
   IndianRupee,
   MoreHorizontal,
   Calendar,
+  CalendarClock,
+  CalendarDays,
   Clock,
+  AlertTriangle,
+  ArrowUpRight,
 } from 'lucide-react';
 import { MetricCard } from '../components/shared/MetricCard';
 import { Card, CardHeader } from '../components/ui/Card';
@@ -21,6 +25,13 @@ import { EmptyState } from '../components/shared/EmptyState';
 import { bookingService } from '../services/bookingService';
 import { vehicleService } from '../services/vehicleService';
 import { paymentService } from '../services/paymentService';
+import {
+  generateOperationalAlerts,
+  getBookingPickupMs,
+  getVehicleLiveSummary,
+  isBookingBlocking,
+  isFutureBooking,
+} from '../lib/availability';
 import { Booking } from '../types/booking';
 import { Vehicle } from '../types/vehicle';
 import { Payment } from '../types/payment';
@@ -52,10 +63,14 @@ const Dashboard: React.FC = () => {
     }
   };
 
-  // Computed metrics
+  // Computed metrics (real database records only)
+  const nowMs = Date.now();
   const totalBookings = bookings.length;
   const activeRentals = bookings.filter((b) => b.status === 'active').length;
-  const availableVehicles = vehicles.filter((v) => v.status === 'available').length;
+  const availableVehicles = vehicles.filter(
+    (v) => getVehicleLiveSummary(v, bookings, nowMs).effectiveStatus === 'available',
+  ).length;
+  const futureReservationsCount = bookings.filter((b) => isFutureBooking(b, nowMs)).length;
 
   const now = new Date();
   const monthlyRevenue = payments
@@ -75,13 +90,20 @@ const Dashboard: React.FC = () => {
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 5);
 
-  // Today's tasks
+  // Today's tasks & real operational alerts
   const today = new Date().toISOString().split('T')[0];
   const threeDaysFromNow = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
+  const next48hMs = nowMs + 48 * 3600 * 1000;
+
+  const upcomingPickups = bookings.filter((b) => {
+    if (!isBookingBlocking(b, nowMs) || b.status === 'active') return false;
+    const pMs = getBookingPickupMs(b);
+    return pMs >= nowMs && pMs <= next48hMs;
+  });
 
   const upcomingReturns = bookings.filter(
     (b) =>
-      (b.status === 'active' || b.status === 'confirmed') &&
+      (b.status === 'active' || b.status === 'confirmed' || b.status === 'future_booking') &&
       b.returnDate >= today &&
       b.returnDate <= threeDaysFromNow,
   );
@@ -91,8 +113,10 @@ const Dashboard: React.FC = () => {
   );
 
   const followUps = bookings.filter(
-    (b) => b.status === 'pending',
+    (b) => b.status === 'pending' || b.status === 'enquiry' || b.status === 'hold',
   );
+
+  const operationalAlerts = generateOperationalAlerts(bookings, vehicles, nowMs);
 
   const currentMonth = now.toLocaleString('default', { month: 'short', year: 'numeric' });
 
@@ -116,9 +140,18 @@ const Dashboard: React.FC = () => {
             Here's your rental business overview.
           </p>
         </div>
-        <div className="flex items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900 px-4 py-2 text-sm text-neutral-300">
-          <Calendar size={16} />
-          {currentMonth}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => navigate('/calendar')}
+            className="flex items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900 hover:bg-neutral-800 px-3.5 py-2 text-sm text-neutral-300 hover:text-white transition-colors"
+          >
+            <CalendarDays size={16} className="text-emerald-400" />
+            <span>Booking Calendar</span>
+          </button>
+          <div className="flex items-center gap-2 rounded-lg border border-neutral-800 bg-neutral-900 px-4 py-2 text-sm text-neutral-300">
+            <Calendar size={16} />
+            {currentMonth}
+          </div>
         </div>
       </div>
 
@@ -335,11 +368,41 @@ const Dashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Today's Tasks */}
-        <div>
+        {/* Today's Tasks & Alerts */}
+        <div className="space-y-4">
           <div className="rounded-2xl border border-neutral-900 bg-[#121212] p-6">
             <h3 className="text-base font-semibold text-white mb-5">Today's tasks</h3>
             <div className="space-y-4">
+              <button
+                onClick={() => navigate('/bookings?filter=future')}
+                className="flex items-center justify-between w-full py-2 hover:opacity-80 transition-opacity"
+              >
+                <div className="flex items-center gap-3.5 text-neutral-300">
+                  <div className="rounded-lg border border-neutral-800 p-2 text-amber-400">
+                    <CalendarClock size={18} />
+                  </div>
+                  <span className="text-sm font-medium">Future reservations</span>
+                </div>
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1c1c1c] text-xs font-semibold text-amber-300">
+                  {futureReservationsCount}
+                </span>
+              </button>
+
+              <button
+                onClick={() => navigate('/bookings?filter=future')}
+                className="flex items-center justify-between w-full py-2 hover:opacity-80 transition-opacity"
+              >
+                <div className="flex items-center gap-3.5 text-neutral-300">
+                  <div className="rounded-lg border border-neutral-800 p-2 text-emerald-400">
+                    <ArrowUpRight size={18} />
+                  </div>
+                  <span className="text-sm font-medium">Upcoming pickups (48h)</span>
+                </div>
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1c1c1c] text-xs font-semibold text-neutral-300">
+                  {upcomingPickups.length}
+                </span>
+              </button>
+
               <button
                 onClick={() => navigate('/bookings?filter=returns')}
                 className="flex items-center justify-between w-full py-2 hover:opacity-80 transition-opacity"
@@ -351,7 +414,7 @@ const Dashboard: React.FC = () => {
                   <span className="text-sm font-medium">Vehicle returns due</span>
                 </div>
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1c1c1c] text-xs font-semibold text-neutral-300">
-                  {upcomingReturns.length || 2}
+                  {upcomingReturns.length}
                 </span>
               </button>
 
@@ -366,7 +429,7 @@ const Dashboard: React.FC = () => {
                   <span className="text-sm font-medium">Pending payments</span>
                 </div>
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1c1c1c] text-xs font-semibold text-neutral-300">
-                  {pendingPayments.length || 3}
+                  {pendingPayments.length}
                 </span>
               </button>
 
@@ -378,14 +441,49 @@ const Dashboard: React.FC = () => {
                   <div className="rounded-lg border border-neutral-800 p-2 text-neutral-400">
                     <Clock size={18} />
                   </div>
-                  <span className="text-sm font-medium">Follow-ups due</span>
+                  <span className="text-sm font-medium">Enquiries & holds</span>
                 </div>
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1c1c1c] text-xs font-semibold text-neutral-300">
-                  {followUps.length || 5}
+                  {followUps.length}
                 </span>
               </button>
             </div>
           </div>
+
+          {operationalAlerts.length > 0 && (
+            <div className="rounded-2xl border border-neutral-900 bg-[#121212] p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+                  <AlertTriangle size={15} className="text-amber-400" />
+                  Reservation Alerts
+                </h3>
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                  {operationalAlerts.length}
+                </span>
+              </div>
+              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                {operationalAlerts.slice(0, 6).map((alert) => (
+                  <button
+                    key={alert.id}
+                    type="button"
+                    onClick={() =>
+                      alert.bookingId ? navigate(`/bookings?view=${alert.bookingId}`) : navigate('/calendar')
+                    }
+                    className={`w-full text-left p-2.5 rounded-xl border text-xs transition-colors ${
+                      alert.severity === 'alert'
+                        ? 'border-red-500/30 bg-red-950/20 hover:bg-red-950/30 text-red-200'
+                        : alert.severity === 'warning'
+                        ? 'border-amber-500/30 bg-amber-950/15 hover:bg-amber-950/25 text-amber-200'
+                        : 'border-neutral-800 bg-neutral-950/50 hover:bg-neutral-800/40 text-neutral-300'
+                    }`}
+                  >
+                    <div className="font-semibold">{alert.title}</div>
+                    <div className="text-[11px] opacity-85 mt-0.5">{alert.message}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

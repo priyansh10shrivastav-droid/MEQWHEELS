@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import {
   Home,
   CalendarDays,
+  CalendarRange,
   Users,
   LayoutGrid,
   CreditCard,
@@ -16,6 +17,7 @@ const navItems = [
   { to: '/', icon: Home, label: 'Dashboard' },
   { to: '/customers', icon: Users, label: 'Customers' },
   { to: '/bookings', icon: CalendarDays, label: 'Bookings' },
+  { to: '/calendar', icon: CalendarRange, label: 'Booking Calendar' },
   { to: '/vehicles', icon: LayoutGrid, label: 'Vehicles' },
   { to: '/payments', icon: CreditCard, label: 'Payments' },
   { to: '/reports', icon: BarChart2, label: 'Reports' },

@@ -4,7 +4,8 @@ import { bookingService } from '../../services/bookingService';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { StatusBadge } from '../shared/StatusBadge';
-import { formatCurrency, formatDate } from '../../lib/utils';
+import { formatCurrency, formatDate, formatTime12h } from '../../lib/utils';
+import { getBookingPickupMs, isBookingBlocking } from '../../lib/availability';
 import {
   Bike,
   Wrench,
@@ -207,6 +208,39 @@ export const VehicleDetailsModal: React.FC<VehicleDetailsModalProps> = ({
                   </div>
                 </div>
 
+                {(() => {
+                  const nowMs = Date.now();
+                  const upcoming = bookings
+                    .filter((b) => isBookingBlocking(b, nowMs) && getBookingPickupMs(b) > nowMs)
+                    .sort((a, b) => getBookingPickupMs(a) - getBookingPickupMs(b));
+                  if (upcoming.length === 0) return null;
+                  return (
+                    <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-950/15 space-y-2.5">
+                      <p className="text-xs font-semibold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <Calendar size={14} /> Upcoming Reservations ({upcoming.length})
+                      </p>
+                      <div className="space-y-2">
+                        {upcoming.map((b) => (
+                          <div
+                            key={b.id}
+                            className="flex items-center justify-between p-2.5 rounded-lg bg-neutral-950/70 border border-neutral-800 text-xs"
+                          >
+                            <div>
+                              <div className="font-semibold text-white">
+                                {b.customerName} <span className="font-mono text-neutral-400">({b.id})</span>
+                              </div>
+                              <div className="text-neutral-400 mt-0.5">
+                                {formatDate(b.pickupDate)} {formatTime12h(b.pickupTime)} → {formatDate(b.returnDate)} {formatTime12h(b.returnTime)}
+                              </div>
+                            </div>
+                            <StatusBadge status={b.status} type="booking" />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {vehicle.notes && (
                   <div className="p-4 rounded-xl border border-neutral-800 bg-neutral-900/40">
                     <p className="text-xs font-semibold text-neutral-400 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
@@ -273,7 +307,40 @@ export const VehicleDetailsModal: React.FC<VehicleDetailsModalProps> = ({
                     <p className="text-xs text-orange-300/80">
                       This vehicle is locked from bookings until maintenance is completed.
                     </p>
-                    {vehicle.notes && (
+                    {(() => {
+                  const nowMs = Date.now();
+                  const upcoming = bookings
+                    .filter((b) => isBookingBlocking(b, nowMs) && getBookingPickupMs(b) > nowMs)
+                    .sort((a, b) => getBookingPickupMs(a) - getBookingPickupMs(b));
+                  if (upcoming.length === 0) return null;
+                  return (
+                    <div className="p-4 rounded-xl border border-amber-500/30 bg-amber-950/15 space-y-2.5">
+                      <p className="text-xs font-semibold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <Calendar size={14} /> Upcoming Reservations ({upcoming.length})
+                      </p>
+                      <div className="space-y-2">
+                        {upcoming.map((b) => (
+                          <div
+                            key={b.id}
+                            className="flex items-center justify-between p-2.5 rounded-lg bg-neutral-950/70 border border-neutral-800 text-xs"
+                          >
+                            <div>
+                              <div className="font-semibold text-white">
+                                {b.customerName} <span className="font-mono text-neutral-400">({b.id})</span>
+                              </div>
+                              <div className="text-neutral-400 mt-0.5">
+                                {formatDate(b.pickupDate)} {formatTime12h(b.pickupTime)} → {formatDate(b.returnDate)} {formatTime12h(b.returnTime)}
+                              </div>
+                            </div>
+                            <StatusBadge status={b.status} type="booking" />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {vehicle.notes && (
                       <div className="p-3 rounded-lg bg-black/40 border border-orange-500/20 text-xs text-neutral-300">
                         <span className="font-semibold text-orange-300">Issue / Log:</span>{' '}
                         {vehicle.notes}

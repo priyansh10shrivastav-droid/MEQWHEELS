@@ -50,10 +50,11 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
   error?: string;
   options: { value: string; label: string }[];
+  includeEmptyOption?: boolean;
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ label, error, options, className, ...props }, ref) => {
+  ({ label, error, options, includeEmptyOption = true, className, ...props }, ref) => {
     return (
       <div className="space-y-1.5">
         {label && (
@@ -70,7 +71,9 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           )}
           {...props}
         >
-          <option value="">Select...</option>
+          {includeEmptyOption && (
+            <option key="__empty__" value="">Select...</option>
+          )}
           {options.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}

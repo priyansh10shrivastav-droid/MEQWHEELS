@@ -13,7 +13,11 @@ const customerSchema = z.object({
   phone: z.string().min(10, 'Phone must be at least 10 digits'),
   alternatePhone: z
     .string()
-    .min(10, 'Emergency contact / alternate phone must be at least 10 digits'),
+    .optional()
+    .refine(
+      (val) => !val || val.trim().length === 0 || val.trim().length >= 10,
+      'Emergency contact / alternate phone must be at least 10 digits',
+    ),
   address: z.string().min(3, 'Address is required'),
   verificationStatus: z.enum(['verified', 'pending', 'rejected']),
   notes: z.string().optional(),
@@ -83,6 +87,7 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
       await onSubmit({
         ...data,
         id: data.id?.trim() ? data.id.trim() : undefined,
+        alternatePhone: data.alternatePhone?.trim() ? data.alternatePhone.trim() : undefined,
         notes: data.notes || '',
       });
       onClose();
@@ -129,8 +134,8 @@ export const CustomerModal: React.FC<CustomerModalProps> = ({
             error={errors.phone?.message}
           />
           <Input
-            label="Emergency Contact / Alternate Phone *"
-            placeholder="e.g. 9876543211 (Parent / Friend)"
+            label="Emergency Contact / Alternate Phone"
+            placeholder="e.g. 9876543211 (optional)"
             {...register('alternatePhone')}
             error={errors.alternatePhone?.message}
           />

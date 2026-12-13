@@ -157,6 +157,11 @@ export const Reports: React.FC = () => {
       'Duration (Days)': b.rentalDuration,
       'Rental Amount (INR)': b.rentalAmount,
       'Security Deposit (INR)': b.securityDeposit,
+      'Extra Charges (INR)': b.extraChargesTotal || 0,
+      'Pickup & Drop Charges (INR)': b.pickupDropCharges || 0,
+      'Total Payable (INR)':
+        b.totalPayable ??
+        b.rentalAmount + b.securityDeposit + (b.extraChargesTotal || 0) + (b.pickupDropCharges || 0),
       'Advance Paid (INR)': b.advancePayment,
       'Balance Due (INR)': b.remainingBalance,
       'Status': b.status,

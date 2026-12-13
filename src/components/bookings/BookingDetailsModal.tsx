@@ -1,23 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Booking, Payment } from '../../types';
 import { paymentService } from '../../services/paymentService';
+import { bookingService } from '../../services/bookingService';
+import { vehicleService } from '../../services/vehicleService';
+import {
+  computeBookingFinancials,
+  computeExtraChargesTotal,
+  generateOperationalAlerts,
+  isFutureBooking,
+  isHoldExpired,
+} from '../../lib/availability';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { StatusBadge } from '../shared/StatusBadge';
-import { formatCurrency, formatDate, formatDateTime } from '../../lib/utils';
+import { formatCurrency, formatDate, formatTime12h } from '../../lib/utils';
 import {
   Calendar,
+  CalendarClock,
   Clock,
   User,
   Bike,
   CreditCard,
-  ShieldCheck,
   CheckCircle,
   XCircle,
-  FileText,
   AlertTriangle,
   Camera,
   Eye,
+  Package,
+  Printer,
 } from 'lucide-react';
 
 interface BookingDetailsModalProps {
@@ -42,18 +52,49 @@ export const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loadingPayments, setLoadingPayments] = useState(false);
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
+  const [bookingAlerts, setBookingAlerts] = useState<ReturnType<typeof generateOperationalAlerts>>([]);
 
   useEffect(() => {
     if (booking && isOpen) {
       setLoadingPayments(true);
-      paymentService
-        .getByBooking(booking.id)
-        .then(setPayments)
+      Promise.all([
+        paymentService.getByBooking(booking.id),
+        bookingService.getAll(),
+        vehicleService.getAll(),
+      ])
+        .then(([pList, allB, allV]) => {
+          setPayments(pList);
+          const allAlerts = generateOperationalAlerts(allB, allV);
+          setBookingAlerts(allAlerts.filter((a) => a.bookingId === booking.id));
+        })
         .finally(() => setLoadingPayments(false));
     }
   }, [booking, isOpen]);
 
+  const financials = useMemo(() => {
+    if (!booking) {
+      return computeBookingFinancials({
+        rentalAmount: 0,
+        securityDeposit: 0,
+      });
+    }
+    const extraTotal =
+      booking.extraChargesTotal ?? computeExtraChargesTotal(booking.extraCharges);
+    return computeBookingFinancials({
+      rentalAmount: booking.rentalAmount,
+      securityDeposit: booking.securityDeposit,
+      extraChargesTotal: extraTotal,
+      pickupDropCharges: booking.pickupDropCharges ?? 0,
+      advancePayment: booking.advancePayment,
+    });
+  }, [booking]);
+
   if (!booking) return null;
+
+  const isFuture = isFutureBooking(booking);
+  const holdExpired = isHoldExpired(booking);
+  const totalPayable = booking.totalPayable ?? financials.totalPayable;
+  const remainingBalance = booking.remainingBalance ?? financials.remainingBalance;
 
   return (
     <>
@@ -67,9 +108,28 @@ export const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
         {/* Top Status & Quick Status Switcher */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-neutral-800 bg-neutral-900/60">
           <div>
-            <div className="flex items-center gap-3">
-              <span className="font-mono text-sm text-neutral-400">{booking.id}</span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="font-mono text-sm text-neutral-300 font-semibold">{booking.id}</span>
               <StatusBadge status={booking.status} type="booking" />
+              {isFuture && booking.status !== 'future_booking' && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                  <CalendarClock size={11} /> Future Booking
+                </span>
+              )}
+              {booking.status === 'hold' && booking.holdExpiresAt && (
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                    holdExpired
+                      ? 'bg-red-500/15 text-red-400 border-red-500/30'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  }`}
+                >
+                  <Clock size={11} />
+                  {holdExpired
+                    ? 'Hold Expired'
+                    : `Hold until ${new Date(booking.holdExpiresAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`}
+                </span>
+              )}
             </div>
             <p className="text-xs text-neutral-500 mt-1">
               Created on {formatDate(booking.createdAt)}
@@ -77,8 +137,21 @@ export const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
           </div>
 
           {/* Quick status actions */}
-          <div className="flex items-center gap-2">
-            {booking.status === 'confirmed' && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {(booking.status === 'enquiry' || booking.status === 'hold' || booking.status === 'pending') && (
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<CheckCircle size={15} />}
+                onClick={async () => {
+                  await onStatusChange(booking.id, 'confirmed');
+                  onClose();
+                }}
+              >
+                Confirm Reservation
+              </Button>
+            )}
+            {(booking.status === 'confirmed' || booking.status === 'future_booking') && (
               <Button
                 size="sm"
                 variant="primary"
@@ -119,6 +192,39 @@ export const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
             )}
           </div>
         </div>
+
+        {/* Booking Operational Alerts */}
+        {bookingAlerts.length > 0 && (
+          <div className="space-y-2">
+            {bookingAlerts.map((alert) => (
+              <div
+                key={alert.id}
+                className={`flex items-start gap-2.5 p-3 rounded-xl border text-xs ${
+                  alert.severity === 'alert'
+                    ? 'border-red-500/40 bg-red-950/25 text-red-200'
+                    : alert.severity === 'warning'
+                    ? 'border-amber-500/40 bg-amber-950/20 text-amber-200'
+                    : 'border-emerald-500/30 bg-emerald-950/15 text-emerald-200'
+                }`}
+              >
+                <AlertTriangle
+                  size={15}
+                  className={`shrink-0 mt-0.5 ${
+                    alert.severity === 'alert'
+                      ? 'text-red-400'
+                      : alert.severity === 'warning'
+                      ? 'text-amber-400'
+                      : 'text-emerald-400'
+                  }`}
+                />
+                <div>
+                  <p className="font-semibold">{alert.title}</p>
+                  <p className="opacity-90 mt-0.5">{alert.message}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Customer & Vehicle Info */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -201,63 +307,123 @@ export const BookingDetailsModal: React.FC<BookingDetailsModalProps> = ({
             <div className="p-3 rounded-lg border border-neutral-800/80 bg-neutral-950/60">
               <p className="text-xs text-neutral-400">Pickup Date & Time</p>
               <p className="text-sm font-semibold text-white mt-1">
-                {formatDate(booking.pickupDate)} at {booking.pickupTime}
+                {formatDate(booking.pickupDate)} at {formatTime12h(booking.pickupTime)}
               </p>
             </div>
             <div className="p-3 rounded-lg border border-neutral-800/80 bg-neutral-950/60">
               <p className="text-xs text-neutral-400">Return Date & Time</p>
               <p className="text-sm font-semibold text-white mt-1">
-                {formatDate(booking.returnDate)} at {booking.returnTime}
+                {formatDate(booking.returnDate)} at {formatTime12h(booking.returnTime)}
               </p>
             </div>
           </div>
         </div>
 
         {/* Financial Breakdown */}
-        <div className="p-4 rounded-xl border border-neutral-800 bg-neutral-900/40 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="p-4 rounded-xl border border-neutral-800 bg-neutral-900/40 space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-neutral-400 uppercase tracking-wider">
               <CreditCard size={14} className="text-emerald-400" />
-              Financial Statement
+              Financial Statement &amp; Receipt Summary
             </div>
-            {booking.remainingBalance > 0 && (
+            <div className="flex items-center gap-2">
               <Button
+                type="button"
                 size="sm"
-                icon={<CreditCard size={14} />}
-                onClick={() => {
-                  onClose();
-                  onRecordPayment(booking);
-                }}
+                variant="outline"
+                icon={<Printer size={14} />}
+                onClick={() => window.print()}
               >
-                Record Payment
+                Print Receipt
               </Button>
-            )}
+              {remainingBalance > 0 && (
+                <Button
+                  size="sm"
+                  icon={<CreditCard size={14} />}
+                  onClick={() => {
+                    onClose();
+                    onRecordPayment(booking);
+                  }}
+                >
+                  Record Payment
+                </Button>
+              )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-1">
             <div className="p-3 rounded-lg border border-neutral-800 bg-neutral-950/60">
-              <p className="text-xs text-neutral-400">Rental Amount</p>
-              <p className="text-base font-bold text-white mt-1">{formatCurrency(booking.rentalAmount)}</p>
+              <p className="text-[11px] text-neutral-400">Rental Amount</p>
+              <p className="text-sm font-bold text-white mt-1">{formatCurrency(booking.rentalAmount)}</p>
             </div>
             <div className="p-3 rounded-lg border border-neutral-800 bg-neutral-950/60">
-              <p className="text-xs text-neutral-400">Security Deposit</p>
-              <p className="text-base font-bold text-neutral-200 mt-1">{formatCurrency(booking.securityDeposit)}</p>
+              <p className="text-[11px] text-neutral-400">Security Deposit</p>
+              <p className="text-sm font-bold text-neutral-200 mt-1">{formatCurrency(booking.securityDeposit)}</p>
             </div>
             <div className="p-3 rounded-lg border border-neutral-800 bg-neutral-950/60">
-              <p className="text-xs text-neutral-400">Advance Paid</p>
-              <p className="text-base font-bold text-emerald-400 mt-1">{formatCurrency(booking.advancePayment)}</p>
+              <p className="text-[11px] text-neutral-400">Accessories / Extra</p>
+              <p className="text-sm font-bold text-neutral-200 mt-1">{formatCurrency(financials.extraChargesTotal)}</p>
             </div>
             <div className="p-3 rounded-lg border border-neutral-800 bg-neutral-950/60">
-              <p className="text-xs text-neutral-400">Balance Due</p>
+              <p className="text-[11px] text-neutral-400">Pickup &amp; Drop Charges</p>
+              <p className="text-sm font-bold text-neutral-200 mt-1">{formatCurrency(financials.pickupDropCharges)}</p>
+            </div>
+            <div className="p-3 rounded-lg border border-neutral-800 bg-neutral-950/60">
+              <p className="text-[11px] text-neutral-400">Total Payable</p>
+              <p className="text-sm font-bold text-white font-mono mt-1">{formatCurrency(totalPayable)}</p>
+            </div>
+            <div className="p-3 rounded-lg border border-neutral-800 bg-neutral-950/60">
+              <p className="text-[11px] text-neutral-400">Balance Due</p>
               <p
-                className={`text-base font-bold font-mono mt-1 ${
-                  booking.remainingBalance > 0 ? 'text-amber-400' : 'text-emerald-400'
+                className={`text-sm font-bold font-mono mt-1 ${
+                  remainingBalance > 0 ? 'text-amber-400' : 'text-emerald-400'
                 }`}
               >
-                {formatCurrency(booking.remainingBalance)}
+                {formatCurrency(remainingBalance)}
+              </p>
+              <p className="text-[10px] text-emerald-400 mt-0.5">
+                Paid: {formatCurrency(booking.advancePayment)}
               </p>
             </div>
           </div>
+
+          {booking.extraCharges && booking.extraCharges.length > 0 && (
+            <div className="rounded-lg border border-neutral-800 bg-neutral-950/60 overflow-hidden">
+              <div className="px-3 py-2 border-b border-neutral-800 flex items-center justify-between text-xs font-semibold text-neutral-300">
+                <span className="flex items-center gap-1.5">
+                  <Package size={13} className="text-emerald-400" />
+                  Additional Charges &amp; Accessories
+                </span>
+                <span className="font-mono text-emerald-400">
+                  {formatCurrency(financials.extraChargesTotal)}
+                </span>
+              </div>
+              <table className="w-full text-left text-xs">
+                <thead className="bg-neutral-900/80 text-neutral-400">
+                  <tr>
+                    <th className="px-3 py-2">Item / Charge</th>
+                    <th className="px-3 py-2">Description</th>
+                    <th className="px-3 py-2 text-right">Qty</th>
+                    <th className="px-3 py-2 text-right">Price</th>
+                    <th className="px-3 py-2 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-800/80 text-neutral-300">
+                  {booking.extraCharges.map((ec, idx) => (
+                    <tr key={ec.id || idx}>
+                      <td className="px-3 py-2 font-medium text-white">{ec.name}</td>
+                      <td className="px-3 py-2 text-neutral-400">{ec.description || '—'}</td>
+                      <td className="px-3 py-2 text-right font-mono">{ec.quantity}</td>
+                      <td className="px-3 py-2 text-right font-mono">{formatCurrency(ec.unitPrice)}</td>
+                      <td className="px-3 py-2 text-right font-mono font-semibold text-white">
+                        {formatCurrency(ec.total)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         {/* Payments History for this Booking */}

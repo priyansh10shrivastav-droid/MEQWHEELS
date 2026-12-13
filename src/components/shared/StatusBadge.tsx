@@ -1,8 +1,13 @@
 import React from 'react';
 import { Badge } from '../ui/Badge';
-import { BOOKING_STATUS_CONFIG, VEHICLE_STATUS_CONFIG, VERIFICATION_STATUS_CONFIG } from '../../lib/constants';
+import {
+  BOOKING_STATUS_CONFIG,
+  PAYMENT_STATUS_CONFIG,
+  VEHICLE_STATUS_CONFIG,
+  VERIFICATION_STATUS_CONFIG,
+} from '../../lib/constants';
 
-type StatusType = 'booking' | 'vehicle' | 'verification';
+type StatusType = 'booking' | 'vehicle' | 'verification' | 'payment';
 
 interface StatusBadgeProps {
   status: string;
@@ -13,6 +18,7 @@ const configMap = {
   booking: BOOKING_STATUS_CONFIG,
   vehicle: VEHICLE_STATUS_CONFIG,
   verification: VERIFICATION_STATUS_CONFIG,
+  payment: PAYMENT_STATUS_CONFIG,
 };
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, type }) => {

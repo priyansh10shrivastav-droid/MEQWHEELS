@@ -4,6 +4,7 @@ import { STORAGE_KEYS } from '../lib/constants';
 import { generateId } from '../lib/utils';
 import { customerService } from './customerService';
 import { bookingService } from './bookingService';
+import { computeBookingFinancials, computePaymentStatus } from '../lib/availability';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 const storage = new StorageService<Payment>(STORAGE_KEYS.PAYMENTS);
@@ -53,7 +54,7 @@ export const paymentService = {
     return storage.query((p) => p.customerId === customerId);
   },
 
-  async create(data: PaymentFormData): Promise<Payment> {
+  async create(data: PaymentFormData, options?: { skipBookingBalanceSync?: boolean }): Promise<Payment> {
     const customer = await customerService.getById(data.customerId);
     const payment: Payment = {
       id: generateId('PY'),
@@ -91,16 +92,29 @@ export const paymentService = {
       }
     }
 
-    // If payment is for a booking and contributes to the rental balance
-    if (data.bookingId && (data.paymentType === 'balance' || data.paymentType === 'rental' || data.paymentType === 'advance')) {
+    // Update booking balance without modifying booking.status
+    if (!options?.skipBookingBalanceSync && data.bookingId) {
       const booking = await bookingService.getById(data.bookingId);
       if (booking) {
-        const newBalance = Math.max(0, booking.remainingBalance - data.amount);
-        const newAdvance = booking.advancePayment + data.amount;
-        await bookingService.update(data.bookingId, {
-          advancePayment: newAdvance,
-          remainingBalance: newBalance,
-        } as any);
+        const financials = computeBookingFinancials({
+          rentalAmount: booking.rentalAmount,
+          securityDeposit: booking.securityDeposit,
+          extraChargesTotal: booking.extraChargesTotal,
+          pickupDropCharges: booking.pickupDropCharges,
+          advancePayment: booking.advancePayment,
+        });
+        if (data.paymentType === 'balance' || data.paymentType === 'rental' || data.paymentType === 'advance' || data.paymentType === 'security_deposit') {
+          const newAdvance = booking.advancePayment + data.amount;
+          const nextPaymentStatus = computePaymentStatus(financials.totalPayable, newAdvance, booking.paymentStatus);
+          await bookingService.update(data.bookingId, {
+            advancePayment: newAdvance,
+            paymentStatus: nextPaymentStatus,
+          });
+        } else if (data.paymentType === 'refund') {
+          await bookingService.update(data.bookingId, {
+            paymentStatus: 'refunded',
+          });
+        }
       }
     }
 
@@ -111,16 +125,31 @@ export const paymentService = {
     const payment = await storage.getById(id);
     if (!payment) return false;
 
-    // Restore booking balance if this was a rental/balance payment
-    if (payment.bookingId && (payment.paymentType === 'balance' || payment.paymentType === 'rental' || payment.paymentType === 'advance')) {
+    // Restore booking balance if this was a rental/balance/advance/deposit payment
+    if (payment.bookingId && (payment.paymentType === 'balance' || payment.paymentType === 'rental' || payment.paymentType === 'advance' || payment.paymentType === 'security_deposit')) {
       const booking = await bookingService.getById(payment.bookingId);
       if (booking) {
-        const newBalance = booking.remainingBalance + payment.amount;
         const newAdvance = Math.max(0, booking.advancePayment - payment.amount);
+        const financials = computeBookingFinancials({
+          rentalAmount: booking.rentalAmount,
+          securityDeposit: booking.securityDeposit,
+          extraChargesTotal: booking.extraChargesTotal,
+          pickupDropCharges: booking.pickupDropCharges,
+          advancePayment: newAdvance,
+        });
+        const nextPaymentStatus = computePaymentStatus(financials.totalPayable, newAdvance);
         await bookingService.update(payment.bookingId, {
           advancePayment: newAdvance,
-          remainingBalance: newBalance,
-        } as any);
+          paymentStatus: nextPaymentStatus,
+        });
+      }
+    }
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('payments').delete().eq('custom_id', id);
+      } catch (err) {
+        console.warn('Supabase payment delete notice:', err);
       }
     }
 

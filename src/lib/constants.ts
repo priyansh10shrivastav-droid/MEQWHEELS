@@ -7,18 +7,28 @@ export const STORAGE_KEYS = {
 } as const;
 
 export const BOOKING_STATUS_CONFIG = {
-  confirmed: { label: 'Confirmed', color: 'bg-blue-500/20 text-blue-400 border-blue-500/30' },
-  active: { label: 'Active', color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' },
-  completed: { label: 'Completed', color: 'bg-gray-500/20 text-gray-400 border-gray-500/30' },
+  enquiry: { label: 'Enquiry', color: 'bg-neutral-700/60 text-neutral-300 border-neutral-600/60' },
+  hold: { label: 'Hold', color: 'bg-amber-500/20 text-amber-400 border-amber-500/30' },
+  future_booking: { label: 'Future Booking', color: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30' },
+  confirmed: { label: 'Confirmed', color: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30' },
+  active: { label: 'Active', color: 'bg-blue-500/20 text-blue-400 border-blue-500/30' },
+  completed: { label: 'Completed', color: 'bg-neutral-500/20 text-neutral-400 border-neutral-500/30' },
   cancelled: { label: 'Cancelled', color: 'bg-red-500/20 text-red-400 border-red-500/30' },
   pending: { label: 'Pending', color: 'bg-amber-500/20 text-amber-400 border-amber-500/30' },
 } as const;
 
+export const PAYMENT_STATUS_CONFIG = {
+  unpaid: { label: 'Unpaid', color: 'bg-red-500/15 text-red-400 border-red-500/30' },
+  partial: { label: 'Partial', color: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
+  paid: { label: 'Paid', color: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+  refunded: { label: 'Refunded', color: 'bg-neutral-500/20 text-neutral-400 border-neutral-500/30' },
+} as const;
+
 export const VEHICLE_STATUS_CONFIG = {
   available: { label: 'Available', color: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' },
-  reserved: { label: 'Reserved', color: 'bg-blue-500/20 text-blue-400 border-blue-500/30' },
-  rented: { label: 'Rented', color: 'bg-amber-500/20 text-amber-400 border-amber-500/30' },
-  maintenance: { label: 'Maintenance', color: 'bg-orange-500/20 text-orange-400 border-orange-500/30' },
+  reserved: { label: 'Reserved', color: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30' },
+  rented: { label: 'Rented', color: 'bg-blue-500/20 text-blue-400 border-blue-500/30' },
+  maintenance: { label: 'Maintenance', color: 'bg-red-500/20 text-red-400 border-red-500/30' },
   inactive: { label: 'Inactive', color: 'bg-gray-500/20 text-gray-400 border-gray-500/30' },
 } as const;
 
@@ -44,4 +54,4 @@ export const PAYMENT_TYPE_LABELS: Record<string, string> = {
   balance: 'Balance Payment',
 };
 
-export const VEHICLE_CATEGORIES = ['Scooter', 'Motorcycle', 'Sport', 'Cruiser', 'Electric'] as const;
+export const VEHICLE_CATEGORIES = ['Scooter', 'Motorcycle', 'Sport', 'Cruiser', 'Electric', 'Car'] as const;

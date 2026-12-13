@@ -4,6 +4,7 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import Bookings from './pages/Bookings';
+import BookingCalendar from './pages/BookingCalendar';
 import Customers from './pages/Customers';
 import Vehicles from './pages/Vehicles';
 import Payments from './pages/Payments';
@@ -27,6 +28,7 @@ function App() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/bookings" element={<Bookings />} />
+        <Route path="/calendar" element={<BookingCalendar />} />
         <Route path="/vehicles" element={<Vehicles />} />
         <Route path="/payments" element={<Payments />} />
         <Route path="/reports" element={<Reports />} />

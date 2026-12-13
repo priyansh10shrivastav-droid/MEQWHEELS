@@ -1,4 +1,13 @@
-export type NotificationType = 'return_due' | 'payment_pending' | 'maintenance' | 'verification' | 'system';
+export type NotificationType =
+  | 'return_due'
+  | 'pickup_due'
+  | 'hold_expiring'
+  | 'booking_conflict'
+  | 'vehicle_prep'
+  | 'payment_pending'
+  | 'maintenance'
+  | 'verification'
+  | 'system';
 
 export interface AppNotification {
   id: string;

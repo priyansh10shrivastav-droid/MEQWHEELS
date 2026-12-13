@@ -10,7 +10,7 @@ import { Input, Select, Textarea } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import toast from 'react-hot-toast';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { supabase, isSupabaseConfigured, resetSupabaseOfflineState } from '../lib/supabase';
 import { migrateLocalStorageToSupabase } from '../lib/migrateData';
 import { SUPABASE_SCHEMA_SQL } from '../lib/schemaSql';
 import {
@@ -58,6 +58,7 @@ export const Settings: React.FC = () => {
 
   const checkDb = async () => {
     setIsCheckingDb(true);
+    resetSupabaseOfflineState();
     if (!isSupabaseConfigured) {
       setDbStatus('error');
       setIsCheckingDb(false);
@@ -67,8 +68,16 @@ export const Settings: React.FC = () => {
       const { error } = await supabase.from('customers').select('id').limit(1);
       if (!error) {
         setDbStatus('ready');
-      } else if (error.code === 'PGRST205' || error.message.includes('Could not find the table') || error.message.includes('schema cache')) {
+      } else if (
+        error.code === 'PGRST205' ||
+        error.message.includes('Could not find the table') ||
+        error.message.includes('schema cache')
+      ) {
         setDbStatus('missing_tables');
+      } else if (
+        /fetch|network|abort|timeout|unreachable|offline/i.test(error.message || '')
+      ) {
+        setDbStatus('error');
       } else {
         setDbStatus('ready');
       }

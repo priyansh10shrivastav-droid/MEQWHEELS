@@ -119,17 +119,53 @@ export async function migrateLocalStorageToSupabase(): Promise<MigrationSummary>
           customer_id: customerUuid,
           vehicle_id: vehicleUuid,
           branch_id: defaultBranchId,
+          booking_type: b.bookingType || 'immediate',
           pickup_date: b.pickupDate,
           pickup_time: b.pickupTime || '10:00:00',
           return_date: b.returnDate,
           return_time: b.returnTime || '10:00:00',
+          pickup_at: b.pickupAt || new Date(`${b.pickupDate}T${(b.pickupTime || '10:00').substring(0, 5)}:00`).toISOString(),
+          return_at: b.returnAt || new Date(`${b.returnDate}T${(b.returnTime || '10:00').substring(0, 5)}:00`).toISOString(),
+          hold_expires_at: b.holdExpiresAt || null,
           rental_duration: b.rentalDuration || 1,
           rental_amount: b.rentalAmount,
           security_deposit: b.securityDeposit || 0,
+          extra_charges_json: b.extraCharges || null,
+          extra_charges_total: b.extraChargesTotal || 0,
+          pickup_drop_charges: b.pickupDropCharges || 0,
+          total_payable:
+            b.totalPayable ??
+            ((b.rentalAmount || 0) +
+              (b.securityDeposit || 0) +
+              (b.extraChargesTotal || 0) +
+              (b.pickupDropCharges || 0)),
           advance_payment: b.advancePayment || 0,
           amount_paid: b.advancePayment || 0,
-          outstanding_balance: b.remainingBalance ?? Math.max(0, b.rentalAmount - b.advancePayment),
+          outstanding_balance:
+            b.remainingBalance ??
+            Math.max(
+              0,
+              (b.totalPayable ??
+                ((b.rentalAmount || 0) +
+                  (b.securityDeposit || 0) +
+                  (b.extraChargesTotal || 0) +
+                  (b.pickupDropCharges || 0))) - (b.advancePayment || 0),
+            ),
+          payment_status:
+            b.paymentStatus ||
+            (b.advancePayment >=
+              (b.totalPayable ??
+                ((b.rentalAmount || 0) +
+                  (b.securityDeposit || 0) +
+                  (b.extraChargesTotal || 0) +
+                  (b.pickupDropCharges || 0))) &&
+            (b.rentalAmount || 0) + (b.securityDeposit || 0) > 0
+              ? 'paid'
+              : b.advancePayment > 0
+              ? 'partial'
+              : 'unpaid'),
           status: b.status,
+          vehicles_json: b.vehicles || null,
           notes: b.notes || null,
           created_at: b.createdAt || new Date().toISOString(),
           updated_at: b.updatedAt || new Date().toISOString(),

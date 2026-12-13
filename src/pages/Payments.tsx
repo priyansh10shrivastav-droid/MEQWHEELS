@@ -455,6 +455,11 @@ export const Payments: React.FC = () => {
           setDetailsPayment(null);
         }}
         payment={detailsPayment}
+        booking={
+          detailsPayment?.bookingId
+            ? bookings.find((b) => b.id === detailsPayment.bookingId) || null
+            : null
+        }
         onDelete={handleDeleteConfirm}
       />
 
